@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/beatz174-bit/terraform-provider-dynu/internal/dynuclient"
+	"github.com/alonsodomin/terraform-provider-dynu/internal/dynuclient"
 )
 
 func stringPtr(s string) *string {

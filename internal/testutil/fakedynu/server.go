@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/beatz174-bit/terraform-provider-dynu/internal/dynuclient"
+	"github.com/alonsodomin/terraform-provider-dynu/internal/dynuclient"
 )
 
 type RootDomain struct {

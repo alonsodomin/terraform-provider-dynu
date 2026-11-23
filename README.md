@@ -22,7 +22,7 @@ Deleting `dynu_domain` deletes the full Dynu DNS zone for that domain. Treat des
 terraform {
   required_providers {
     dynu = {
-      source  = "beatz174-bit/dynu"
+      source  = "alonsodomin/dynu"
       version = "~> 0.4.0"
     }
   }
@@ -62,7 +62,7 @@ go build -o terraform-provider-dynu
 ```hcl
 provider_installation {
   dev_overrides {
-    "beatz174-bit/dynu" = "/path/to/terraform-dynu-provider"
+    "alonsodomin/dynu" = "/path/to/terraform-dynu-provider"
   }
 
   direct {}
@@ -105,7 +105,7 @@ Use a disposable domain/subdomain only.
 
 ## Release
 
-- Terraform provider source address: `beatz174-bit/dynu`.
+- Terraform provider source address: `alonsodomin/dynu`.
 - Repository name must remain `terraform-provider-dynu`.
 - Releases are triggered by pushing a semantic version tag such as `v0.4.0`.
 - Required GitHub Actions secrets:

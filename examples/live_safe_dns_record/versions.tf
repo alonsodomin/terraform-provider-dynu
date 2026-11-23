@@ -3,7 +3,7 @@ terraform {
 
   required_providers {
     dynu = {
-      source  = "beatz174-bit/dynu"
+      source  = "alonsodomin/dynu"
     }
   }
 }

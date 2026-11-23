@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/beatz174-bit/terraform-provider-dynu/internal/dynuclient"
+	"github.com/alonsodomin/terraform-provider-dynu/internal/dynuclient"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"

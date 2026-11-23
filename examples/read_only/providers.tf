@@ -3,13 +3,13 @@ terraform {
 
   required_providers {
     dynu = {
-      source  = "beatz174-bit/dynu"
+      source  = "alonsodomin/dynu"
     }
   }
 }
 
 # Local development note:
-# This source address stays "beatz174-bit/dynu" while using ~/.terraformrc dev_overrides.
+# This source address stays "alonsodomin/dynu" while using ~/.terraformrc dev_overrides.
 # Terraform will load your local terraform-provider-dynu binary instead of the public registry.
 provider "dynu" {
   # Set var.dynu_api_key in terraform.tfvars.

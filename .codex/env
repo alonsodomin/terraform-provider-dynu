@@ -1,4 +1,0 @@
-export CI=1
-export TERM=xterm-256color
-export GIT_PAGER=cat
-export PATH="$(pwd)/.codex/bin:$PATH"

@@ -3,7 +3,7 @@ terraform {
 
   required_providers {
     dynu = {
-      source  = "alonsodomin/dynu"
+      source = "alonsodomin/dynu"
     }
   }
 }

@@ -80,15 +80,25 @@ terraform plan
 
 If provider code/config changes, rebuild `terraform-provider-dynu` before running Terraform again.
 
-## Testing
+## Development commands
+
+The repository ships a Nix flake with a dev shell containing Go, Terraform, OpenTofu, and `just`. Enter it with:
 
 ```bash
-./scripts/fix.sh
-./scripts/check.sh
-go test ./...
-go vet ./...
-terraform fmt -check -recursive examples
+nix develop
 ```
+
+or let `direnv` load it automatically via `.envrc`.
+
+| Command | Purpose |
+| --- | --- |
+| `just fmt` | Format all files (alias for `nix fmt`) |
+| `just lint` | Lint and format-check everything (`nix flake check`, including `go mod tidy` cleanliness), plus `go vet ./...` |
+| `just build` | Compile all Go packages |
+| `just testint` | Run mock-backed integration tests |
+| `just testacc` | Run live acceptance tests (destructive; opt-in) |
+
+`nix fmt` requires Nix 2.25 or newer.
 
 ### Optional live acceptance tests
 
@@ -98,7 +108,7 @@ Live tests are opt-in and destructive for test records. They never run by defaul
 DYNU_ACC=1 \
 DYNU_ACC_API_KEY="***" \
 DYNU_ACC_TEST_DOMAIN="example.com" \
-./scripts/testacc.sh --live
+just testacc
 ```
 
 Use a disposable domain/subdomain only.

@@ -70,26 +70,27 @@ When making changes, agents must:
 - Keep README and examples aligned with actual provider behavior
 - Include build, test, and acceptance test instructions for any contributor
 
-## Developer scripts
-- `scripts/setup-dev.sh`: validate local toolchain requirements
-- `scripts/check.sh`: run formatting and unit checks, then run Terraform checks against `examples/`
-- `scripts/testacc.sh`: run acceptance tests using generic env vars
+## Developer tooling
+- `flake.nix` / `.envrc`: Nix dev shell with Go, Terraform, OpenTofu, and `just`; enter with `nix develop`.
+- `Justfile`: `just fmt`, `just lint`, `just build`, `just testint`, `just testacc`.
+- `scripts/test-integration.sh`: mock-backed integration tests (run via `just testint`).
+- `scripts/testacc.sh`: live acceptance tests (run via `just testacc`).
 
 ## Output expectations
 Changes should keep the provider idiomatic, easy to contribute to, and ready for public/open-source usage.
 
 ## Validation workflow (Codex and local)
 
-When you modify **Go** or **Terraform** files, always run this sequence before concluding work:
+When you modify **Go**, **Terraform/OpenTofu**, or **Nix** files, always run this sequence before concluding work:
 
-1. `./scripts/fix.sh`
-2. `./scripts/check.sh`
+1. `nix fmt` (or `just fmt`)
+2. `nix flake check` (or `just lint`)
 
 ### Expectations
 - Do not leave formatting changes unapplied.
-- Do not hand-edit formatting that `gofmt` or `terraform fmt` can apply automatically.
-- Treat `./scripts/check.sh` as the required final validation gate.
-- If Terraform is unavailable in the environment, note that Terraform formatting/checking could not be run locally.
+- Do not hand-edit formatting that treefmt applies (`gofmt`, `tofu fmt`, `nixfmt`, `shfmt`, `jsonfmt`, `yamlfmt`).
+- Treat `nix flake check` as the required final validation gate.
+- If the Nix toolchain is unavailable in the environment, note that formatting and linting could not be run locally.
 
 ### Local validation for this repository
 
@@ -100,7 +101,8 @@ For local development, Terraform must use the locally built provider binary via 
 Use this loop instead:
 
 ```bash
-go build -o terraform-provider-dynu
+nix develop
+just build
 cd examples/read_only
 terraform validate
 terraform plan
@@ -110,4 +112,4 @@ If provider configuration or code changes, rebuild the binary before running Ter
 
 Do not infer that `terraform init` is required just because it is common in normal Terraform projects.
 
-Leave GitHub Actions, CI workflows, and CI test behavior unchanged for this documentation guidance.
+GitHub Actions runs the same commands through the Nix dev shell: `just build`, `just testint`, and `just lint`.

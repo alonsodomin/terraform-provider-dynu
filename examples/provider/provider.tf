@@ -1,8 +1,8 @@
 terraform {
   required_providers {
     dynu = {
-      source  = "alonsodomin/dynu"
-#      version = "~> 0.4.0"
+      source = "alonsodomin/dynu"
+      #      version = "~> 0.4.0"
     }
   }
 }

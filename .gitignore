@@ -8,6 +8,7 @@
 terraform-provider-dynu
 terraform-provider-dynu_v*
 dist/
+.direnv/
 
 # Test binary, built with `go test -c`
 *.test
@@ -44,3 +45,6 @@ terraform.tfvars
 # Editor/IDE
 # .idea/
 # .vscode/
+
+# Nix artifacts
+result*

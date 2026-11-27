@@ -11,10 +11,11 @@ lint:
 build:
     go build ./...
 
-# Mock-backed integration tests.
-testint:
-    ./scripts/test-integration.sh
+# Unit tests
+test:
+  @echo "[test-integration] running mock-backed provider integration tests"
+  go test ./internal/... -run '^TestIntegration|^TestClient' -count=1 -v
 
 # Live acceptance tests (destructive; requires DYNU_ACC=1 etc.).
-testacc:
-    ./scripts/testacc.sh --live
+test-live:
+    ./scripts/testacc.sh

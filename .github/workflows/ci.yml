@@ -9,15 +9,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      
       - name: Install Nix
         uses: cachix/install-nix-action@v30
-
       - name: Build
         run: nix develop --command just build
-      
       - name: Integration tests
         run: nix develop --command just test
-      
       - name: Formatting and lint gate
         run: nix develop --command just lint

@@ -5,6 +5,5 @@ updates:
     schedule:
       inverval: "weekly"
       day: "tuesday"
-
     commit-message:
       prefix: "chore(repo)"

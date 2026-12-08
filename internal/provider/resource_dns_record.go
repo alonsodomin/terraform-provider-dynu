@@ -94,7 +94,7 @@ func (r *dnsRecordResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			"flags":       schema.Int64Attribute{Optional: true, Computed: true, Description: "Flags value used by CAA records."},
 			"tag":         schema.StringAttribute{Optional: true, Computed: true, Description: "Tag value used by CAA records."},
 			"value":       schema.StringAttribute{Optional: true, Computed: true, Description: "Value field used by CAA records."},
-			"node_name":   schema.StringAttribute{Optional: true, Computed: true, Description: "Node/label portion of the record."},
+			"node_name":   schema.StringAttribute{Computed: true, Description: "Node/label portion of the record."},
 			"domain_id":   schema.Int64Attribute{Computed: true, Description: "Dynu domain ID resolved from hostname."},
 			"domain_name": schema.StringAttribute{Computed: true, Description: "Dynu root domain name resolved from hostname."},
 			"updated_on":  schema.StringAttribute{Computed: true, Description: "Last update timestamp as returned by Dynu."},
@@ -154,7 +154,7 @@ func (r *dnsRecordResource) Create(ctx context.Context, req resource.CreateReque
 	}
 
 	createReq := dynuclient.CreateDNSRecordRequest{
-		NodeName:   recordNodeName(plan.NodeName, plan.Hostname, domainName),
+		NodeName:   recordNodeName(plan.Hostname, domainName),
 		RecordType: recordType,
 		Content:    stringPointerFromOptionalContent(plan.Content),
 		TTL:        int64FromOptional(plan.TTL),
@@ -189,8 +189,6 @@ func (r *dnsRecordResource) Create(ctx context.Context, req resource.CreateReque
 
 	state := mapDNSRecordToState(*record, dynamicIntent)
 	state.ID = types.StringValue(formatDNSRecordID(record.DomainID, record.ID))
-	// Preserve plan hostname so node_name overrides don't produce a plan/state inconsistency.
-	state.Hostname = plan.Hostname
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
@@ -221,8 +219,6 @@ func (r *dnsRecordResource) Read(ctx context.Context, req resource.ReadRequest, 
 	dynamicIntent := inferDynamicIntentFromState(state.RecordType, state.Content, state.Dynamic)
 	nextState := mapDNSRecordToState(*record, dynamicIntent)
 	nextState.ID = state.ID
-	// Preserve the stored hostname so node_name overrides remain stable across refreshes.
-	nextState.Hostname = state.Hostname
 	resp.Diagnostics.Append(resp.State.Set(ctx, &nextState)...)
 }
 
@@ -264,7 +260,7 @@ func (r *dnsRecordResource) Update(ctx context.Context, req resource.UpdateReque
 	}
 
 	updateReq := dynuclient.UpdateDNSRecordRequest{
-		NodeName:   recordNodeName(preferKnownString(plan.NodeName, state.NodeName), plan.Hostname, domainName),
+		NodeName:   recordNodeName(plan.Hostname, domainName),
 		RecordType: recordType,
 		Content:    stringPointerFromOptionalContent(plan.Content),
 		TTL:        int64FromOptional(preferKnownInt64(plan.TTL, state.TTL)),
@@ -322,8 +318,6 @@ func (r *dnsRecordResource) Update(ctx context.Context, req resource.UpdateReque
 
 	nextState := mapDNSRecordToState(*record, dynamicIntent)
 	nextState.ID = state.ID
-	// Preserve plan hostname so node_name overrides remain stable after updates.
-	nextState.Hostname = plan.Hostname
 	resp.Diagnostics.Append(resp.State.Set(ctx, &nextState)...)
 }
 
@@ -357,13 +351,30 @@ func (r *dnsRecordResource) ImportState(ctx context.Context, req resource.Import
 		resp.Diagnostics.AddError("Invalid import ID", err.Error())
 		return
 	}
+	if r.clientProvider == nil {
+		resp.Diagnostics.AddError("Provider not configured", "Cannot import without a configured Dynu client.")
+		return
+	}
 
-	state := dnsRecordResourceModel{ID: types.StringValue(formatDNSRecordID(domainID, recordID))}
+	record, err := r.clientProvider.client.GetDNSRecord(ctx, domainID, recordID)
+	if err != nil {
+		resp.Diagnostics.AddError(diagnosticSummary("Unable to read Dynu DNS record", err), err.Error())
+		return
+	}
+
+	dynamicIntent := inferDynamicIntentFromState(mapString(record.RecordType), mapString(record.Content), types.BoolNull())
+	state := mapDNSRecordToState(*record, dynamicIntent)
+	state.ID = types.StringValue(formatDNSRecordID(domainID, recordID))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
 func mapDNSRecordToState(record dynuclient.DNSRecord, dynamicIntent bool) dnsRecordResourceModel {
-	content := normalizeRecordContentForState(record.RecordType, record.Content, dynamicIntent, record.Host, record.Value)
+	contentSource := record.Content
+	switch strings.ToUpper(strings.TrimSpace(record.RecordType)) {
+	case "TXT", "SPF":
+		contentSource = record.TextData
+	}
+	content := normalizeRecordContentForState(record.RecordType, contentSource, dynamicIntent, record.Host, record.Value)
 	return dnsRecordResourceModel{
 		Hostname:   mapString(record.Hostname),
 		RecordType: mapString(record.RecordType),
@@ -406,10 +417,7 @@ func formatDNSRecordID(domainID int64, recordID int64) string {
 	return fmt.Sprintf("%d/%d", domainID, recordID)
 }
 
-func recordNodeName(nodeName types.String, hostname types.String, domainName string) string {
-	if !nodeName.IsNull() && !nodeName.IsUnknown() {
-		return strings.TrimSpace(nodeName.ValueString())
-	}
+func recordNodeName(hostname types.String, domainName string) string {
 	host := strings.TrimSpace(hostname.ValueString())
 	domain := strings.TrimSpace(domainName)
 	if strings.EqualFold(host, domain) {
@@ -679,7 +687,7 @@ func inferDynamicIntentFromState(recordType types.String, content types.String, 
 		return false
 	}
 
-	return content.IsNull() || (content.IsUnknown())
+	return content.IsNull() || content.IsUnknown()
 }
 
 func normalizeRecordContentForState(recordType string, content string, dynamicIntent bool, host string, value string) types.String {

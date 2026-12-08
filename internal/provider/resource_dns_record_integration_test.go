@@ -238,7 +238,6 @@ func TestIntegrationResourceDNSRecordUpdateUsesStateIDWhenPlanIDUnknown(t *testi
 		Enabled:    types.BoolValue(true),
 		Group:      types.StringValue("test-group"),
 		Host:       types.StringValue("test-host"),
-		NodeName:   types.StringValue("test-node"),
 	}
 
 	plan := tfsdk.Plan{Schema: schemaResp.Schema}
@@ -297,8 +296,8 @@ func TestIntegrationResourceDNSRecordUpdateUsesStateIDWhenPlanIDUnknown(t *testi
 	if state.Host.ValueString() != "test-host" {
 		t.Fatalf("expected host preserved from state, got %q", state.Host.ValueString())
 	}
-	if state.NodeName.ValueString() != "test-node" {
-		t.Fatalf("expected node_name preserved from state, got %q", state.NodeName.ValueString())
+	if state.NodeName.ValueString() != "api" {
+		t.Fatalf("expected node_name derived from hostname, got %q", state.NodeName.ValueString())
 	}
 }
 

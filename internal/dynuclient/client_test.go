@@ -92,10 +92,12 @@ func TestClientDNSRecordCRUD(t *testing.T) {
 
 	client := dynuclient.New("test-key", dynuclient.WithBaseURL(fake.BaseURL()), dynuclient.WithHTTPClient(fake.Client()))
 	state := true
+
+	recordType := "TXT"
 	created, err := client.CreateDNSRecord(context.Background(), 1001, dynuclient.CreateDNSRecordRequest{
 		NodeName:   "api",
-		RecordType: "TXT",
-		Content:    stringPointer("created"),
+		RecordType: recordType,
+		TextData:   "created",
 		TTL:        120,
 		State:      &state,
 		Group:      "integration",
@@ -111,22 +113,29 @@ func TestClientDNSRecordCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetDNSRecord() error = %v", err)
 	}
-	if got.Content != "created" {
-		t.Fatalf("expected content created, got %q", got.Content)
+	if got.TextData != "created" {
+		t.Fatalf("expected textData created, got %q", got.TextData)
+	}
+	wantContent := "\"" + created.TextData + "\""
+	if got.Content != wantContent {
+		t.Fatalf("expected normalized content %q, got %q", wantContent, got.Content)
 	}
 
 	updated, err := client.UpdateDNSRecord(context.Background(), 1001, created.ID, dynuclient.UpdateDNSRecordRequest{
 		NodeName:   "api",
-		RecordType: "TXT",
-		Content:    stringPointer("updated"),
+		RecordType: recordType,
+		TextData:   "updated",
 		TTL:        180,
 		State:      &state,
 	})
 	if err != nil {
 		t.Fatalf("UpdateDNSRecord() error = %v", err)
 	}
-	if updated.Content != "updated" || updated.TTL != 180 {
+	if updated.TextData != "updated" || updated.TTL != 180 {
 		t.Fatalf("unexpected update response: %#v", updated)
+	}
+	if updated.Content != "\"updated\"" {
+		t.Fatalf("expected normalized content %q, got %q", "\"updated\"", updated.Content)
 	}
 
 	if err := client.DeleteDNSRecord(context.Background(), 1001, created.ID); err != nil {
@@ -353,8 +362,11 @@ func TestClientCreateDNSRecordSendsContentForTXTRecord(t *testing.T) {
 		t.Fatalf("CreateDNSRecord() error = %v", err)
 	}
 
-	if captured["content"] != "hello" {
-		t.Fatalf("expected content in payload, got %#v", captured)
+	if captured["textData"] != "hello" {
+		t.Fatalf("expected textData in payload, got %#v", captured)
+	}
+	if _, ok := captured["content"]; ok {
+		t.Fatalf("expected content to be omitted for TXT record, got %#v", captured["content"])
 	}
 	if _, ok := captured["ipv4Address"]; ok {
 		t.Fatalf("expected ipv4Address to be omitted for TXT record, got %#v", captured["ipv4Address"])
@@ -527,8 +539,11 @@ func TestClientCreateDNSRecordPreservesTXTContent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateDNSRecord() error = %v", err)
 	}
-	if rec.Content != txt {
-		t.Fatalf("expected TXT content preserved, got %q", rec.Content)
+	if rec.TextData != txt {
+		t.Fatalf("expected TXT textData preserved, got %q", rec.TextData)
+	}
+	if rec.Content != "\""+txt+"\"" {
+		t.Fatalf("expected normalized TXT content %q, got %q", "\""+txt+"\"", rec.Content)
 	}
 }
 

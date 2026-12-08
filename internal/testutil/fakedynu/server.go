@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -58,6 +59,7 @@ type dnsRecordUpsertRequest struct {
 	TTL         int64  `json:"ttl"`
 	State       *bool  `json:"state"`
 	Group       string `json:"group"`
+	TextData    string `json:"textData"`
 	Host        string `json:"host"`
 	Priority    int64  `json:"priority"`
 	Weight      int64  `json:"weight"`
@@ -82,7 +84,7 @@ func NewServer() *Server {
 		fixture: Fixture{
 			Domains: []dynuclient.Domain{
 				{ID: 2002, Name: "z.example.com", UnicodeName: "z.example.com", TTL: 60, CreatedOn: "2024-01-03T00:00:00", UpdatedOn: "2024-01-04T00:00:00"},
-				{ID: 1001, Name: "a.example.com", UnicodeName: "a.example.com", TTL: 120, CreatedOn: "2024-01-01T00:00:00", UpdatedOn: "2024-01-02T00:00:00"},
+				{ID: 1001, Name: "a.example.com", UnicodeName: "a.example.com", IPv4Address: "203.0.113.10", TTL: 120, CreatedOn: "2024-01-01T00:00:00", UpdatedOn: "2024-01-02T00:00:00"},
 			},
 			RootsByHostname: map[string]RootDomain{
 				"www.a.example.com": {ID: 1001, Hostname: "www.a.example.com", DomainName: "a.example.com", Node: "www"},
@@ -245,6 +247,7 @@ func (s *Server) handleCreateDomain(w http.ResponseWriter, r *http.Request) {
 	_ = json.Unmarshal(b, &payload)
 	s.writeJSON(w, http.StatusOK, payload)
 }
+
 func (s *Server) handleUpdateDomain(w http.ResponseWriter, r *http.Request, idx int) {
 	var req domainUpsertRequest
 	if err := decodeJSONBody(r.Body, &req); err != nil {
@@ -331,13 +334,7 @@ func (s *Server) handleCreateRecord(w http.ResponseWriter, r *http.Request, doma
 	if !ok {
 		return
 	}
-	if req.RecordType == "" {
-		s.writeAPIError(w, APIError{HTTPStatus: http.StatusBadRequest, StatusCode: 400, Type: "Validation Exception", Message: "recordType is required"})
-		return
-	}
-	content := contentFromUpsertRequest(req)
-	if content == "" && !strings.EqualFold(req.RecordType, "A") && !strings.EqualFold(req.RecordType, "AAAA") {
-		s.writeAPIError(w, APIError{HTTPStatus: http.StatusBadRequest, StatusCode: 400, Type: "Validation Exception", Message: "recordType and content are required"})
+	if !s.validateUpsertRequest(w, req) {
 		return
 	}
 
@@ -354,16 +351,18 @@ func (s *Server) handleCreateRecord(w http.ResponseWriter, r *http.Request, doma
 	if ttl <= 0 {
 		ttl = 90
 	}
+	hostname := buildHostname(req.NodeName, domainName)
 	record := dynuclient.DNSRecord{
 		ID:         s.nextRecordID(domainID),
 		DomainID:   domainID,
 		DomainName: domainName,
 		NodeName:   req.NodeName,
-		Hostname:   buildHostname(req.NodeName, domainName),
+		Hostname:   hostname,
 		RecordType: req.RecordType,
 		State:      state,
+		TextData:   req.TextData,
+		Content:    contentFromUpsertRequest(req, hostname, ttl),
 		TTL:        ttl,
-		Content:    content,
 		UpdatedOn:  time.Now().UTC().Format(time.RFC3339),
 		Group:      req.Group,
 		Host:       req.Host,
@@ -389,18 +388,21 @@ func (s *Server) handleUpdateRecord(w http.ResponseWriter, r *http.Request, doma
 		s.writeAPIError(w, APIError{HTTPStatus: http.StatusNotFound, StatusCode: 404, Type: "Not Found", Message: "record not found"})
 		return
 	}
+	if !s.validateUpsertRequest(w, req) {
+		return
+	}
 
-	content := contentFromUpsertRequest(req)
+	hostname := buildHostname(req.NodeName, record.DomainName)
 
 	record.NodeName = req.NodeName
 	record.RecordType = req.RecordType
-	record.Content = content
 	if req.TTL > 0 {
 		record.TTL = req.TTL
 	}
 	if req.State != nil {
 		record.State = *req.State
 	}
+	record.Content = contentFromUpsertRequest(req, hostname, record.TTL)
 	record.Group = req.Group
 	record.Host = req.Host
 	record.Priority = req.Priority
@@ -409,15 +411,68 @@ func (s *Server) handleUpdateRecord(w http.ResponseWriter, r *http.Request, doma
 	record.Flags = req.Flags
 	record.Tag = req.Tag
 	record.Value = req.Value
-	record.Hostname = buildHostname(req.NodeName, record.DomainName)
+	record.TextData = req.TextData
+	record.Hostname = hostname
 	record.UpdatedOn = time.Now().UTC().Format(time.RFC3339)
 
 	s.fixture.RecordsByDomain[domainID][idx] = record
 	s.writeRecord(w, record)
 }
 
-func contentFromUpsertRequest(req dnsRecordUpsertRequest) string {
-	switch strings.ToUpper(strings.TrimSpace(req.RecordType)) {
+var supportedRecordTypes = []string{"A", "AAAA", "CNAME", "MX", "SRV", "NS", "PTR", "TXT", "SPF", "CAA"}
+
+func (s *Server) validateUpsertRequest(w http.ResponseWriter, req dnsRecordUpsertRequest) bool {
+	const validationErrorCode = 505
+	const validationErrorType = "Validation Exception"
+
+	recordType := strings.TrimSpace(req.RecordType)
+	if !slices.Contains(supportedRecordTypes, recordType) {
+		s.writeAPIError(w, APIError{HTTPStatus: validationErrorCode, StatusCode: validationErrorCode, Type: validationErrorType, Message: "Invalid record type."})
+		return false
+	}
+	if strings.ContainsAny(req.NodeName, " \t\r\n") {
+		s.writeAPIError(w, APIError{HTTPStatus: validationErrorCode, StatusCode: validationErrorCode, Type: validationErrorType, Message: "Invalid node name."})
+		return false
+	}
+
+	switch recordType {
+	case "A":
+		if strings.TrimSpace(req.IPv4Address) == "" {
+			s.writeAPIError(w, APIError{HTTPStatus: validationErrorCode, StatusCode: validationErrorCode, Type: validationErrorType, Message: "Invalid IP address."})
+			return false
+		}
+	case "AAAA":
+		if strings.TrimSpace(req.IPv6Address) == "" {
+			s.writeAPIError(w, APIError{HTTPStatus: validationErrorCode, StatusCode: validationErrorCode, Type: validationErrorType, Message: "Invalid IP address."})
+			return false
+		}
+	case "CNAME", "NS", "PTR":
+		if strings.TrimSpace(req.Host) == "" {
+			s.writeAPIError(w, APIError{HTTPStatus: validationErrorCode, StatusCode: validationErrorCode, Type: validationErrorType, Message: "Invalid host."})
+			return false
+		}
+	case "SRV":
+		if req.Priority == 0 || req.Weight == 0 || req.Port == 0 {
+			s.writeAPIError(w, APIError{HTTPStatus: validationErrorCode, StatusCode: validationErrorCode, Type: validationErrorType, Message: "Invalid content."})
+			return false
+		}
+	case "TXT", "SPF":
+		if strings.TrimSpace(req.TextData) == "" {
+			s.writeAPIError(w, APIError{HTTPStatus: validationErrorCode, StatusCode: validationErrorCode, Type: validationErrorType, Message: "Invalid content."})
+			return false
+		}
+	case "CAA":
+		if strings.TrimSpace(req.Value) == "" {
+			s.writeAPIError(w, APIError{HTTPStatus: validationErrorCode, StatusCode: validationErrorCode, Type: validationErrorType, Message: "Invalid value."})
+			return false
+		}
+	}
+	return true
+}
+
+func contentFromUpsertRequest(req dnsRecordUpsertRequest, hostname string, ttl int64) string {
+	recordType := strings.ToUpper(strings.TrimSpace(req.RecordType))
+	switch recordType {
 	case "A":
 		return strings.TrimSpace(req.IPv4Address)
 	case "AAAA":
@@ -434,8 +489,14 @@ func contentFromUpsertRequest(req dnsRecordUpsertRequest) string {
 		if strings.TrimSpace(req.Value) != "" {
 			return strings.TrimSpace(req.Value)
 		}
+	case "TXT", "SPF":
+		if strings.TrimSpace(req.TextData) != "" {
+			textData := strings.TrimSpace(req.TextData)
+			content := fmt.Sprintf("%s. %d IN %s \"%s\"", hostname, ttl, recordType, textData)
+			return content
+		}
 	}
-	return strings.TrimSpace(req.Content)
+	return ""
 }
 
 func (s *Server) handleDeleteRecord(w http.ResponseWriter, domainID int64, recordID int64) {

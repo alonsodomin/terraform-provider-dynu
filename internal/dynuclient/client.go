@@ -103,6 +103,7 @@ type DNSRecord struct {
 	State      bool   `json:"state"`
 	TTL        int64  `json:"ttl"`
 	Content    string `json:"content"`
+	TextData   string `json:"textData"`
 	UpdatedOn  string `json:"updatedOn"`
 	Group      string `json:"group"`
 	Host       string `json:"host"`
@@ -118,6 +119,7 @@ type CreateDNSRecordRequest struct {
 	NodeName   string  `json:"nodeName,omitempty"`
 	RecordType string  `json:"recordType"`
 	Content    *string `json:"content,omitempty"`
+	TextData   string  `json:"textData,omitempty"`
 	TTL        int64   `json:"ttl,omitempty"`
 	State      *bool   `json:"state,omitempty"`
 	Group      string  `json:"group,omitempty"`
@@ -134,6 +136,7 @@ type UpdateDNSRecordRequest struct {
 	NodeName   string  `json:"nodeName,omitempty"`
 	RecordType string  `json:"recordType"`
 	Content    *string `json:"content,omitempty"`
+	TextData   string  `json:"textData,omitempty"`
 	TTL        int64   `json:"ttl,omitempty"`
 	State      *bool   `json:"state,omitempty"`
 	Group      string  `json:"group,omitempty"`
@@ -361,6 +364,7 @@ type dnsRecordUpsertPayload struct {
 	NodeName    string  `json:"nodeName,omitempty"`
 	RecordType  string  `json:"recordType"`
 	Content     *string `json:"content,omitempty"`
+	TextData    string  `json:"textData,omitempty"`
 	IPv4Address string  `json:"ipv4Address,omitempty"`
 	IPv6Address string  `json:"ipv6Address,omitempty"`
 	TTL         int64   `json:"ttl,omitempty"`
@@ -390,6 +394,7 @@ func buildDNSRecordUpsertPayload(req CreateDNSRecordRequest) dnsRecordUpsertPayl
 		Port:       req.Port,
 		Flags:      req.Flags,
 		Tag:        req.Tag,
+		TextData:   req.TextData,
 		Value:      req.Value,
 	}
 
@@ -409,6 +414,10 @@ func buildDNSRecordUpsertPayload(req CreateDNSRecordRequest) dnsRecordUpsertPayl
 	case "MX", "SRV", "NS", "PTR":
 		if normalizedContent != nil {
 			payload.Host = *normalizedContent
+		}
+	case "TXT", "SPF":
+		if normalizedContent != nil {
+			payload.TextData = *normalizedContent
 		}
 	case "CAA":
 		if normalizedContent != nil && payload.Value == "" {
